@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rünark Game</title>
+<style>
+  body {
+    margin: 0;
+    background: #222;
+    color: #fff;
+    font-family: monospace;
+    text-align: center;
+    padding-bottom: 120px; /* espacio para botones táctiles */
+  }
+  canvas {
+    display: block;
+    margin: 0 auto;
+    background: #111;
+    width: 100%;
+    max-width: 480px;
+    height: auto;
+  }
+  #menu {
+    display: flex;
+    justify-content: center;
+    margin: 10px 0;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .character-btn {
+    padding: 10px 15px;
+    background: #444;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    border-radius: 5px;
+    font-size: 16px;
+  }
+  .character-btn.locked {
+    background: #222;
+    color: #888;
+    cursor: not-allowed;
+  }
+</style>
+</head>
+<body>
+
+<h1>Rünark Game</h1>
+<div id="menu"></div>
+<canvas id="gameCanvas" width="480" height="320"></canvas>
+
+<script>
+// ============================
+// RÜNARK GAME COMPLETO
+// ============================
+
+class Character {
+  constructor(name, health, speed, color, unlocked=true){
+    this.name = name;
+    this.health = health;
+    this.speed = speed;
+    this.color = color;
+    this.unlocked = unlocked;
+    this.x = 50;
+    this.y = 200;
+    this.width = 20;
+    this.height = 30;
+  }
+  draw(ctx){
+    ctx.fillStyle = this.color;
+    ctx.fillRect(this.x, this.y, this.width, this.height);
+  }
+}
+
+class Inventory {
+  constructor(){ this.items = {}; }
+  add(item, qty=1){ this.items[item] = (this.items[item] || 0) + qty; }
+  remove(item, qty=1){
+    if(this.items[item]){
+      this.items[item] -= qty;
+      if(this.items[item] <=0) delete this.items[item];
+    }
+  }
+}
+
+class CraftingSystem {
+  constructor(){
+    this.recipes = { "Healing Potion": {"Herb": 3, "Water":1} };
+  }
+  craft(item, inventory){
+    const recipe = this.recipes[item];
+    if(!recipe) return false;
+    for(let req in recipe){
+      if(!inventory.items[req] || inventory.items[req]<recipe[req]) return false;
+    }
+    for(let req in recipe){ inventory.remove(req, recipe[req]); }
+    inventory.add(item);
+    return true;
+  }
+}
+
+class RunarkGame {
+  constructor(){
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.player = null;
+    this.characters = [
+      new Character("Astrid", 100, 2, "cyan"),
+      new Character("Braulio", 120, 1.8, "orange"),
+      new Character("Faina", 90, 2.2, "magenta"),
+      new Character("Yasmina", 100, 2, "purple", false)
+    ];
+    this.inventory = new Inventory();
+    this.craftingSystem = new CraftingSystem();
+    this.keys = {};
+    this.camera = {x:0, y:0};
+    this.setupControls();
+    this.showMenu();
+  }
+  setupControls(){
+    window.addEventListener('keydown', e=>this.keys[e.key]=true);
+    window.addEventListener('keyup', e=>this.keys[e.key]=false);
+  }
+  showMenu(){
+    const menu = document.getElementById('menu');
+    menu.innerHTML="";
+    this.characters.forEach((char)=>{
+      const btn = document.createElement('button');
+      btn.textContent = char.name;
+      btn.className="character-btn";
+      if(!char.unlocked){
+        btn.classList.add("locked");
+        btn.disabled = true;
+      }
+      btn.onclick = ()=>{
+        this.player = char;
+        menu.style.display="none";
+        this.startMission1();
+        this.loop();
+      }
+      menu.appendChild(btn);
+    });
+  }
+  startMission1(){
+    this.inventory.add("Herb",5);
+    this.inventory.add("Water",2);
+    this.explosionEffect(this.player.x+10, this.player.y+10);
+  }
+  explosionEffect(x,y){
+    const ctx = this.ctx;
+    let radius = 0;
+    const maxRadius = 50;
+    const interval = setInterval(()=>{
+      ctx.fillStyle = "rgba(255,165,0,0.3)";
+      ctx.beginPath();
+      ctx.arc(x,y,radius,0,Math.PI*2);
+      ctx.fill();
+      radius+=2;
+      if(radius>maxRadius) clearInterval(interval);
+    },30);
+  }
+  update(){
+    if(!this.player) return;
+    if(this.keys["ArrowRight"]) this.player.x += this.player.speed;
+    if(this.keys["ArrowLeft"]) this.player.x -= this.player.speed;
+    if(this.keys["ArrowUp"]) this.player.y -= this.player.speed;
+    if(this.keys["ArrowDown"]) this.player.y += this.player.speed;
+  }
+  draw(){
+    this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
+    if(this.player) this.player.draw(this.ctx);
+    this.ctx.fillStyle="white";
+    this.ctx.font="12px monospace";
+    let invText = "Inventory: ";
+    for(let item in this.inventory.items){
+      invText += `${item}(${this.inventory.items[item]}) `;
+    }
+    this.ctx.fillText(invText, 10, 15);
+  }
+  loop(){
+    this.update();
+    this.draw();
+    requestAnimationFrame(()=>this.loop());
+  }
+  createTouchControls(){
+    const btnSize = 50;
+    const padding = 10;
+    const directions = ["up","down","left","right"];
+    this.touchButtons = [];
+    directions.forEach(dir => {
+      const btn = document.createElement("button");
+      btn.textContent = dir==="up"?"↑":dir==="down"?"↓":dir==="left"?"←":"→";
+      btn.style.position = "fixed";
+      btn.style.width = btnSize+"px";
+      btn.style.height = btnSize+"px";
+      btn.style.bottom = padding+"px";
+      btn.style.background = "#555";
+      btn.style.color = "#fff";
+      btn.style.fontSize = "24px";
+      btn.style.borderRadius = "5px";
+      btn.style.opacity = "0.7";
+      btn.style.zIndex = "1000";
+      if(dir==="left") btn.style.left = padding+"px";
+      if(dir==="down") btn.style.left = (btnSize + padding*2)+"px";
+      if(dir==="up"){ btn.style.left = (btnSize + padding*2)+"px"; btn.style.bottom = (btnSize + padding*2)+"px"; }
+      if(dir==="right") btn.style.left = (btnSize*2 + padding*3)+"px";
+      btn.addEventListener("touchstart", e=>{ e.preventDefault(); this.keys["Arrow"+dir.charAt(0).toUpperCase()+dir.slice(1)] = true; });
+      btn.addEventListener("touchend", e=>{ e.preventDefault(); this.keys["Arrow"+dir.charAt(0).toUpperCase()+dir.slice(1)] = false; });
+      btn.addEventListener("mousedown", e=>{ e.preventDefault(); this.keys["Arrow"+dir.charAt(0).toUpperCase()+dir.slice(1)] = true; });
+      btn.addEventListener("mouseup", e=>{ e.preventDefault(); this.keys["Arrow"+dir.charAt(0).toUpperCase()+dir.slice(1)] = false; });
+      document.body.appendChild(btn);
+      this.touchButtons.push(btn);
+    });
+  }
+}
+
+window.addEventListener('load', ()=>{
+  const game = new RunarkGame();
+  game.createTouchControls();
+});
+</script>
+</body>
+</html>
